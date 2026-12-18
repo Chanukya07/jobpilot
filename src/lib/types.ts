@@ -1,34 +1,17 @@
 export type Ats = "greenhouse" | "lever" | "ashby";
-export type ManualSource = "linkedin" | "naukri" | "indeed" | "wellfound" | "other";
-export type Source = Ats | ManualSource;
+export type Feed = "arbeitnow" | "adzuna" | "jooble";
+export type Source = Ats | Feed;
 
-export type Status =
-  | "new"
-  | "saved"
-  | "approved"
-  | "applied"
-  | "interview"
-  | "offer"
-  | "rejected"
-  | "archived";
+export type Status = "new" | "ready" | "approved" | "applied" | "interview" | "offer" | "rejected" | "archived";
 
-export const STATUSES: Status[] = [
-  "new",
-  "saved",
-  "approved",
-  "applied",
-  "interview",
-  "offer",
-  "rejected",
-  "archived",
-];
+export const STATUSES: Status[] = ["new", "ready", "approved", "applied", "interview", "offer", "rejected", "archived"];
 
-export const BOARD_COLUMNS: Status[] = ["saved", "approved", "applied", "interview", "offer", "rejected"];
+export const BOARD_COLUMNS: Status[] = ["ready", "approved", "applied", "interview", "offer", "rejected"];
 
 export const STATUS_LABEL: Record<Status, string> = {
   new: "New",
-  saved: "Saved",
-  approved: "Approved",
+  ready: "Ready to apply",
+  approved: "Approved, not sent",
   applied: "Applied",
   interview: "Interview",
   offer: "Offer",
@@ -40,15 +23,10 @@ export const SOURCE_LABEL: Record<Source, string> = {
   greenhouse: "Greenhouse",
   lever: "Lever",
   ashby: "Ashby",
-  linkedin: "LinkedIn",
-  naukri: "Naukri",
-  indeed: "Indeed",
-  wellfound: "Wellfound",
-  other: "Other",
+  arbeitnow: "Arbeitnow",
+  adzuna: "Adzuna",
+  jooble: "Jooble",
 };
-
-/** Sites whose terms ban bots: the app never fetches from or applies on them. */
-export const MANUAL_ONLY: ManualSource[] = ["linkedin", "naukri", "indeed", "wellfound", "other"];
 
 export interface Match {
   score: number; // 0-100
@@ -88,19 +66,27 @@ export interface Tailored {
   tailoredAt: string;
 }
 
-export interface Job {
+/** A job as fetched from a source, shared by all users. */
+export interface RawJob {
   id: string;
   source: Source;
   company: string;
   title: string;
   location: string;
+  remote?: boolean;
   url: string;
   applyUrl: string;
   description: string;
+  /** True when the source only gives a short snippet, not the full description. */
+  snippet?: boolean;
   postedAt?: string;
+}
+
+export interface Job extends RawJob {
   firstSeenAt: string;
   lastSeenAt: string;
   status: Status;
+  prefit?: number; // local keyword overlap 0-100, used to pick what the AI reads first
   match?: Match;
   tailored?: Tailored;
   notes?: string;
@@ -115,11 +101,52 @@ export interface Company {
   slug: string;
 }
 
+export interface Contact {
+  name: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedin: string;
+  github: string;
+  website: string;
+}
+
+export interface RunLog {
+  at: string;
+  found: number;
+  added: number;
+  scored: number;
+  tailored: number;
+  errors: string[];
+}
+
 export interface Profile {
   resumeText: string;
+  contact: Contact;
+  /** Phrases sent to search APIs, e.g. "machine learning engineer". */
+  searchTerms: string[];
+  /** A job title must contain one of these words. */
   roleKeywords: string[];
+  /** Location must contain one of these, unless the job is remote and remote is allowed. */
   locationKeywords: string[];
+  allowRemote: boolean;
   excludeKeywords: string[];
-  companies: Company[];
-  lastRefresh?: { at: string; added: number; seen: number; errors: string[] };
+  /** Adzuna country code, e.g. "in". */
+  country: string;
+  /** Auto-tailor jobs scoring at least this. */
+  tailorThreshold: number;
+  /** Company boards this user added on top of the shared list. */
+  extraCompanies: Company[];
+  lastRun?: RunLog;
+}
+
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  salt: string;
+  hash: string;
+  createdAt: string;
+  failedLogins?: number;
+  lockedUntil?: string;
 }

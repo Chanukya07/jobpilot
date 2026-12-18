@@ -5,10 +5,12 @@ import { ActionButton } from "@/components/ActionButton";
 import { ApplyPanel } from "@/components/ApplyPanel";
 import { CopyButton } from "@/components/CopyButton";
 import { NotesBox } from "@/components/NotesBox";
+import { SourceCredit } from "@/components/SourceCredit";
 import { ScoreBadge } from "@/components/ScoreBadge";
 import { StatusSelect } from "@/components/StatusSelect";
 import { ago } from "@/lib/format";
-import { getJob } from "@/lib/store";
+import { requireUser } from "@/lib/session";
+import { getJob, getProfile } from "@/lib/store";
 import { SOURCE_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,8 @@ export const maxDuration = 120;
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   const id = decodeURIComponent(raw);
-  const job = await getJob(id);
+  const user = await requireUser();
+  const [job, profile] = await Promise.all([getJob(user.id, id), getProfile(user.id)]);
   if (!job) notFound();
   const m = job.match;
   const t = job.tailored;
@@ -37,6 +40,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.location ? ` · ${job.location}` : ""} · {SOURCE_LABEL[job.source]}
             {job.postedAt ? ` · posted ${ago(job.postedAt)}` : ""}
           </p>
+          <SourceCredit source={job.source} />
           <div className="flex flex-wrap items-center gap-2">
             <StatusSelect id={job.id} status={job.status} />
             {job.url && (
@@ -51,20 +55,20 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Tailored application</h2>
             <ActionButton action={tailor} primary pendingText="Tailoring, about 20 seconds...">
-              {t ? "Tailor again" : "Tailor my resume"}
+              {t ? "Tailor again" : "Tailor now"}
             </ActionButton>
           </div>
           {!t ? (
             <p className="text-sm text-muted">
-              Makes a one-page resume for this job from your real resume only, plus a cover note and answers to common form
-              questions.
+              JobPilot tailors automatically when a job scores {profile.tailorThreshold} or more. You can also tailor this one now:
+              a one-page resume from your real resume only, plus a cover note and answers to common form questions.
             </p>
           ) : (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
-                <Link className="btn btn-primary" href={`/print/${encodeURIComponent(job.id)}`} target="_blank">
-                  Open resume to save as PDF
-                </Link>
+                <a className="btn btn-primary" href={`/api/resume/${encodeURIComponent(job.id)}`} download>
+                  Download resume (PDF)
+                </a>
                 <span className="text-xs text-muted">Tailored {ago(t.tailoredAt)}</span>
               </div>
               {t.changes.length > 0 && (
@@ -99,6 +103,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">Job description</h2>
+          {job.snippet && (
+            <p className="text-sm text-muted">This site only shares a short preview. The full description is on the posting.</p>
+          )}
           <div className="card whitespace-pre-wrap p-6 text-sm leading-relaxed">{job.description || "No description."}</div>
         </section>
       </div>
@@ -152,7 +159,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
         <section className="card space-y-3 p-5">
           <h2 className="text-lg font-semibold">Apply</h2>
-          <ApplyPanel job={job} hasTailored={Boolean(t)} />
+          <ApplyPanel job={job} contact={profile.contact} />
         </section>
 
         <section className="card space-y-3 p-5">

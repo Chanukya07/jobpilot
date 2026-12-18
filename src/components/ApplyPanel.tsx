@@ -2,13 +2,24 @@
 
 import { useState, useTransition } from "react";
 import { setStatusAction } from "@/app/actions";
-import { SOURCE_LABEL, type Job, MANUAL_ONLY, type ManualSource } from "@/lib/types";
+import { CopyButton } from "@/components/CopyButton";
+import type { Contact, Job } from "@/lib/types";
 
-export function ApplyPanel({ job, hasTailored }: { job: Job; hasTailored: boolean }) {
+const FIELDS: [keyof Contact, string][] = [
+  ["name", "Name"],
+  ["email", "Email"],
+  ["phone", "Phone"],
+  ["location", "Location"],
+  ["linkedin", "LinkedIn"],
+  ["github", "GitHub"],
+  ["website", "Website"],
+];
+
+export function ApplyPanel({ job, contact }: { job: Job; contact: Contact }) {
   const [pending, start] = useTransition();
   const [status, setStatus] = useState(job.status);
-  const manual = MANUAL_ONLY.includes(job.source as ManualSource);
-  const site = SOURCE_LABEL[job.source];
+  const t = job.tailored;
+  const pdfHref = `/api/resume/${encodeURIComponent(job.id)}`;
 
   const set = (s: Job["status"], open?: boolean) =>
     start(async () => {
@@ -20,29 +31,43 @@ export function ApplyPanel({ job, hasTailored }: { job: Job; hasTailored: boolea
   if (["applied", "interview", "offer"].includes(status))
     return (
       <p className="text-sm">
-        Applied{job.appliedAt ? ` on ${new Date(job.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}. Move it on
-        the tracker as you hear back.
+        Applied
+        {job.appliedAt ? ` on ${new Date(job.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}. Move
+        it on the tracker as you hear back.
       </p>
     );
 
   return (
-    <div className="space-y-3 text-sm">
-      {manual ? (
-        <p className="text-muted">
-          {site}&apos;s terms don&apos;t allow bots, so JobPilot never applies there. Open the posting on {site}, apply with your tailored
-          resume, then mark it applied here.
-        </p>
+    <div className="space-y-4 text-sm">
+      {!t ? (
+        <p className="text-warn">The apply kit appears once your resume is tailored for this job.</p>
       ) : (
-        <p className="text-muted">
-          Approving opens the company&apos;s application form in a new tab. Upload your tailored resume, paste the answers, and press
-          submit yourself.
-        </p>
+        <>
+          <ol className="list-decimal space-y-1 pl-5 text-muted">
+            <li>Download your tailored resume.</li>
+            <li>Approve: the company&apos;s form opens in a new tab.</li>
+            <li>Upload the resume, copy the fields below, and press submit there.</li>
+          </ol>
+          <a className="btn w-full justify-center" href={pdfHref} download>
+            Download tailored resume (PDF)
+          </a>
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {FIELDS.filter(([k]) => contact[k]).map(([k, label]) => (
+              <li key={k} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                <span className="min-w-0">
+                  <span className="label mr-2">{label}</span>
+                  <span className="break-all">{contact[k]}</span>
+                </span>
+                <CopyButton text={contact[k]} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-      {!hasTailored && <p className="text-warn">Tailor your resume first so the files are ready.</p>}
       <div className="flex flex-wrap gap-2">
         {status !== "approved" ? (
-          <button className="btn btn-primary" disabled={pending} onClick={() => set("approved", true)}>
-            {manual ? `Approve and open ${site}` : "Approve and open the form"}
+          <button className="btn btn-primary" disabled={pending || !job.applyUrl} onClick={() => set("approved", true)}>
+            Approve and open the form
           </button>
         ) : (
           job.applyUrl && (
@@ -58,6 +83,9 @@ export function ApplyPanel({ job, hasTailored }: { job: Job; hasTailored: boolea
           Not for me
         </button>
       </div>
+      <p className="text-xs text-muted">
+        JobPilot never submits for you. Company forms need your own final check, and their sites don&apos;t allow bots to apply.
+      </p>
     </div>
   );
 }

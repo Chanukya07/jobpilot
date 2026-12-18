@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { JobRows } from "@/components/JobRows";
+import { requireUser } from "@/lib/session";
 import { getJobs } from "@/lib/store";
 import { SOURCE_LABEL, STATUSES, STATUS_LABEL, type Source, type Status } from "@/lib/types";
 
@@ -13,9 +14,10 @@ export default async function JobsPage({ searchParams }: { searchParams: SP }) {
   const min = Number(sp.min ?? 0) || 0;
   const q = (sp.q ?? "").trim().toLowerCase();
   const sort = sp.sort ?? "score";
-  const jobs = Object.values(await getJobs())
+  const user = await requireUser();
+  const jobs = Object.values(await getJobs(user.id))
     .filter((j) =>
-      status === "open" ? ["new", "saved", "approved"].includes(j.status) : status === "all" ? true : j.status === status,
+      status === "open" ? ["new", "ready", "approved"].includes(j.status) : status === "all" ? true : j.status === status,
     )
     .filter((j) => (min ? (j.match?.score ?? -1) >= min : true))
     .filter((j) => (sp.source ? j.source === sp.source : true))
@@ -30,8 +32,8 @@ export default async function JobsPage({ searchParams }: { searchParams: SP }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-4xl font-semibold">Jobs</h1>
-        <Link href="/add" className="btn">
-          Paste a job from LinkedIn, Naukri, Indeed...
+        <Link href="/profile" className="text-sm text-accent hover:underline">
+          Change what JobPilot searches for
         </Link>
       </div>
       <form className="card flex flex-wrap items-end gap-3 p-4" method="get">
@@ -40,7 +42,7 @@ export default async function JobsPage({ searchParams }: { searchParams: SP }) {
         </Field>
         <Field label="Status">
           <select className="input" name="status" defaultValue={status}>
-            <option value="open">Open (new, saved, approved)</option>
+            <option value="open">Open (new, ready, approved)</option>
             <option value="all">All</option>
             {STATUSES.map((s: Status) => (
               <option key={s} value={s}>

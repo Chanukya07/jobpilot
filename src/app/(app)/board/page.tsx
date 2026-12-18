@@ -2,18 +2,20 @@ import Link from "next/link";
 import { ScoreBadge } from "@/components/ScoreBadge";
 import { StatusSelect } from "@/components/StatusSelect";
 import { ago, jobHref } from "@/lib/format";
+import { requireUser } from "@/lib/session";
 import { getJobs } from "@/lib/store";
 import { BOARD_COLUMNS, SOURCE_LABEL, STATUS_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function Board() {
-  const jobs = Object.values(await getJobs());
+  const user = await requireUser();
+  const jobs = Object.values(await getJobs(user.id));
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-4xl font-semibold">Tracker</h1>
-        <p className="mt-1 text-sm text-muted">Change a card&apos;s status to move it. New jobs stay on the Jobs page until you save or tailor them.</p>
+        <p className="mt-1 text-sm text-muted">Change a card&apos;s status to move it. New jobs stay on the Jobs page until their resume is tailored.</p>
       </div>
       <div className="flex gap-4 overflow-x-auto pb-4">
         {BOARD_COLUMNS.map((col) => {

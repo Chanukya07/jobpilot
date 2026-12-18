@@ -1,39 +1,35 @@
 # JobPilot
 
-A private, single-user job hunt platform: **search → AI match → tailored resume → apply (with your OK)**.
+A job search site for many users. Each user uploads a resume; JobPilot searches automatically, has AI read each job description, tailors the resume for strong matches, and prepares an apply kit. The user approves each application and submits it on the company's own form.
 
-## What it does
+## What runs automatically
 
-- **Search.** Every morning it pulls new roles from the public job boards of the companies you list (Greenhouse, Lever, Ashby) and keeps the ones that fit your title, location and seniority filters.
-- **AI match.** Scores each job 0–100 against your resume, with why it fits and what's missing.
-- **Tailor.** Builds a one-page resume for that job from your real resume only, plus a cover note and answers to common form questions. Save the resume as a PDF from the print page.
-- **Apply.** You approve each application. JobPilot opens the company's form; you upload the files and press submit yourself.
-- **Track.** A board from saved to offer, with notes.
+- **Search:** every day (Vercel Cron) and whenever a user opens Today and their last search is over 6 hours old.
+- **Sources:** public job-board APIs of companies on Greenhouse, Lever and Ashby (a shared list plus boards each user adds), Arbeitnow, and optionally Adzuna and Jooble when keys are set. Each source is fetched at most once per 6 hours and shared by all users.
+- **Filtering:** by the user's title keywords, locations, remote setting and skip words.
+- **AI scoring:** the likeliest fits first (local keyword overlap), with Groq.
+- **Tailoring:** a one-page resume (downloadable PDF), cover note and answers for every job at or above the user's score threshold.
 
-### Sites it never automates
+## What needs the user
 
-LinkedIn, Naukri and Indeed ban bots in their terms, and Wellfound limits automated use, so JobPilot never fetches from or applies on them. Paste a job from those sites on **Paste a job**: it scores and tailors as usual, and you apply on the site.
+- **Approve and submit.** None of the sources offer an apply API to outside apps, and company forms often have bot checks. The user taps Approve, the company form opens, they upload the PDF, copy the fields from the apply kit and press submit.
+
+## Never used
+
+LinkedIn, Naukri, Indeed and Wellfound are not searched or applied on: their terms ban bots and scraping. Remotive is left out because its API terms bar showing its jobs to collect sign-ups.
 
 ## Stack
 
-Next.js (App Router) on Vercel · Vercel Blob (private) for storage · Groq (OpenAI-compatible API) for the AI · daily Vercel Cron.
+Next.js 15 (App Router), Vercel Blob (private) for storage, Groq (OpenAI-compatible API), pdf-lib for PDFs, unpdf for reading uploaded resumes.
 
 ## Environment variables
 
-| Name | Who sets it | What for |
-| --- | --- | --- |
-| `APP_PASSWORD` | you | Password for the login page |
-| `GROQ_API_KEY` | you | AI matching and tailoring (free key at console.groq.com) |
-| `GROQ_MODEL` | optional | Defaults to `llama-3.3-70b-versatile` |
-| `BLOB_READ_WRITE_TOKEN` | Vercel, when the Blob store is connected | Storage |
-| `CRON_SECRET` | set on the project | Protects the daily refresh endpoint |
-
-After changing variables in Vercel, redeploy.
+See `.env.example`. Required: `SESSION_SECRET`, `GROQ_API_KEY`, `CRON_SECRET`, and a connected Blob store.
 
 ## Run locally
 
 ```bash
 npm install
-vercel env pull .env.local   # or create it with the variables above
+cp .env.example .env.local   # fill in values
 npm run dev
 ```

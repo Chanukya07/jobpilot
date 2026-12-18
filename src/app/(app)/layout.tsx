@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { logout } from "@/app/actions";
+import { requireUser } from "@/lib/session";
 
 const NAV = [
   { href: "/", label: "Today" },
   { href: "/jobs", label: "Jobs" },
   { href: "/board", label: "Tracker" },
-  { href: "/add", label: "Paste a job" },
   { href: "/profile", label: "Profile" },
 ];
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
   return (
     <div className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
       <header className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line py-5">
@@ -23,6 +24,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {n.label}
             </Link>
           ))}
+          <span className="hidden px-2 text-xs text-muted sm:inline">{user.name || user.email}</span>
           <form action={logout}>
             <button className="rounded-md px-3 py-1.5 text-muted hover:text-ink">Log out</button>
           </form>

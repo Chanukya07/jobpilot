@@ -1,25 +1,36 @@
 import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/auth";
-import { refreshJobs, scoreBatch } from "@/lib/jobs";
-import { llmReady } from "@/lib/llm";
+import { runForUser } from "@/lib/jobs";
+import { pruneCache } from "@/lib/sources";
+import { getProfile, listAccountIds } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+/** Daily: run the automatic search for every user, the ones waiting longest first, until time runs out. */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization") ?? "";
   if (!secret || !(await safeEqual(auth, `Bearer ${secret}`))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const refresh = await refreshJobs();
-  let score = null;
-  if (llmReady()) {
+  const stopAt = Date.now() + 260_000;
+  const ids = await listAccountIds();
+  const profiles = await Promise.all(ids.map(async (id) => ({ id, p: await getProfile(id).catch(() => null) })));
+  const queue = profiles
+    .filter((x) => x.p)
+    .sort((a, b) => (a.p!.lastRun?.at ?? "").localeCompare(b.p!.lastRun?.at ?? ""));
+  let done = 0;
+  const errors: string[] = [];
+  for (const { id } of queue) {
+    if (Date.now() > stopAt - 30_000) break;
     try {
-      score = await scoreBatch(15);
+      await runForUser(id, { score: 6, tailor: 2, deadline: Math.min(stopAt, Date.now() + 60_000) });
+      done++;
     } catch (e) {
-      score = { error: (e as Error).message };
+      errors.push((e as Error).message);
     }
   }
-  return NextResponse.json({ refresh: { added: refresh.added, seen: refresh.seen, errors: refresh.errors.length }, score });
+  const pruned = await pruneCache().catch(() => 0);
+  return NextResponse.json({ users: ids.length, ran: done, errors: errors.length, pruned });
 }
