@@ -5,7 +5,25 @@ import type { Account, Job, Profile } from "./types";
 
 const PREFIX = "jobpilot/";
 
+/** Local testing only: keep data in a folder instead of Vercel Blob. Never used on Vercel. */
+const LOCAL_DIR = !process.env.VERCEL ? process.env.JOBPILOT_LOCAL_DIR : undefined;
+
+async function localFs() {
+  const fs = await import("node:fs/promises");
+  const path = await import("node:path");
+  const file = (name: string) => path.join(LOCAL_DIR!, name);
+  return { fs, path, file };
+}
+
 export async function readJson<T>(name: string, fallback: T): Promise<T> {
+  if (LOCAL_DIR) {
+    const { fs, file } = await localFs();
+    try {
+      return JSON.parse(await fs.readFile(file(name), "utf8")) as T;
+    } catch {
+      return fallback;
+    }
+  }
   try {
     const res = await get(PREFIX + name, { access: "private", useCache: false });
     if (!res || res.statusCode !== 200 || !res.stream) return fallback;
@@ -18,6 +36,12 @@ export async function readJson<T>(name: string, fallback: T): Promise<T> {
 }
 
 export async function writeJson(name: string, data: unknown) {
+  if (LOCAL_DIR) {
+    const { fs, path, file } = await localFs();
+    await fs.mkdir(path.dirname(file(name)), { recursive: true });
+    await fs.writeFile(file(name), JSON.stringify(data));
+    return;
+  }
   await put(PREFIX + name, JSON.stringify(data), {
     access: "private",
     addRandomSuffix: false,
@@ -27,10 +51,20 @@ export async function writeJson(name: string, data: unknown) {
 }
 
 export async function removeJson(names: string[]) {
+  if (LOCAL_DIR) {
+    const { fs, file } = await localFs();
+    for (const n of names) await fs.rm(file(n), { force: true });
+    return;
+  }
   if (names.length) await del(names.map((n) => PREFIX + n));
 }
 
 export async function listNames(prefix: string): Promise<string[]> {
+  if (LOCAL_DIR) {
+    const { fs, path } = await localFs();
+    const entries = await fs.readdir(LOCAL_DIR, { recursive: true }).catch(() => [] as string[]);
+    return entries.map((e) => String(e).split(path.sep).join("/")).filter((n) => n.startsWith(prefix) && n.endsWith(".json"));
+  }
   const out: string[] = [];
   let cursor: string | undefined;
   do {
@@ -41,8 +75,40 @@ export async function listNames(prefix: string): Promise<string[]> {
   return out;
 }
 
+/** Create a lock file only if none exists (an atomic "create, don't overwrite"). Stale locks expire. */
+export async function tryLock(name: string, ttlMs: number): Promise<boolean> {
+  const body = JSON.stringify({ at: Date.now() });
+  const create = async () => {
+    if (LOCAL_DIR) {
+      const { fs, path, file } = await localFs();
+      await fs.mkdir(path.dirname(file(name)), { recursive: true });
+      await fs.writeFile(file(name), body, { flag: "wx" });
+    } else {
+      await put(PREFIX + name, body, { access: "private", addRandomSuffix: false, allowOverwrite: false, contentType: "application/json" });
+    }
+  };
+  try {
+    await create();
+    return true;
+  } catch {
+    const held = await readJson<{ at: number } | null>(name, null);
+    if (held && Date.now() - held.at < ttlMs) return false;
+    await removeJson([name]).catch(() => undefined);
+    try {
+      await create();
+      return true;
+    } catch (e) {
+      // someone else took it in between: fine. No lock there at all: storage is broken, so say so.
+      if (await readJson<{ at: number } | null>(name, null)) return false;
+      throw e;
+    }
+  }
+}
+
+export const unlock = (name: string) => removeJson([name]).catch(() => undefined);
+
 export function storageReady() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+  return Boolean(LOCAL_DIR || process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
 /* ---------- accounts ---------- */

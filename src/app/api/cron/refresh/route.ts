@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/auth";
-import { runForUser } from "@/lib/jobs";
+import { claimRun, releaseRun, runForUser } from "@/lib/jobs";
 import { pruneCache } from "@/lib/sources";
 import { getProfile, listAccountIds } from "@/lib/store";
 
@@ -24,11 +24,14 @@ export async function GET(req: Request) {
   const errors: string[] = [];
   for (const { id } of queue) {
     if (Date.now() > stopAt - 30_000) break;
+    if (!(await claimRun(id))) continue; // the user's own visit is already running it
     try {
       await runForUser(id, { score: 6, tailor: 2, deadline: Math.min(stopAt, Date.now() + 60_000) });
       done++;
     } catch (e) {
       errors.push((e as Error).message);
+    } finally {
+      await releaseRun(id);
     }
   }
   const pruned = await pruneCache().catch(() => 0);

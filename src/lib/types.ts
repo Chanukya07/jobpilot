@@ -149,4 +149,6 @@ export interface Account {
   createdAt: string;
   failedLogins?: number;
   lockedUntil?: string;
+  /** Sessions issued before this time (ms) are invalid, set on password change. */
+  sessionsAfter?: number;
 }

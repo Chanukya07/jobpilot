@@ -7,8 +7,9 @@ import { makeSessionToken, safeEqual, SESSION_COOKIE, SESSION_MAX_AGE_S } from "
 import { changePassword, createAccount, deleteAccount, verifyLogin } from "@/lib/accounts";
 import { extractContact } from "@/lib/contact";
 import { ADZUNA_COUNTRIES } from "@/lib/defaults";
-import { aiPass, isDue, runForUser, searchForUser } from "@/lib/jobs";
+import { aiPass, claimRun, isDue, releaseRun, runForUser, searchForUser } from "@/lib/jobs";
 import { llmReady, matchJob, tailorForJob } from "@/lib/llm";
+import { checkBoard } from "@/lib/sources";
 import { requireUser } from "@/lib/session";
 import { getJobs, getProfile, saveProfile, updateJob } from "@/lib/store";
 import { STATUSES, type Ats, type Status } from "@/lib/types";
@@ -72,7 +73,9 @@ export async function changePasswordAction(_: ActionResult | null, form: FormDat
   try {
     const user = await requireUser();
     await changePassword(user, String(form.get("current") ?? ""), String(form.get("next") ?? ""));
-    return { ok: true, message: "Password changed." };
+    await new Promise((r) => setTimeout(r, 5)); // new session must be issued after the cut-off
+    await startSession(user.id);
+    return { ok: true, message: "Password changed. Other devices are logged out." };
   } catch (e) {
     return fail(e);
   }
@@ -98,8 +101,13 @@ export async function autoRunAction(): Promise<ActionResult & { ran: boolean }> 
   try {
     const user = await requireUser();
     const profile = await getProfile(user.id);
-    if (!isDue(profile)) return { ok: true, ran: false, message: "" };
-    const log = await runForUser(user.id, { score: 8, tailor: 2, deadline: Date.now() + 200_000 });
+    if (!isDue(profile) || !(await claimRun(user.id))) return { ok: true, ran: false, message: "" };
+    let log;
+    try {
+      log = await runForUser(user.id, { score: 8, tailor: 2, deadline: Date.now() + 200_000 });
+    } finally {
+      await releaseRun(user.id);
+    }
     revalidatePath("/", "layout");
     return { ok: true, ran: true, message: summary(log) };
   } catch (e) {
@@ -233,9 +241,15 @@ export async function saveResumeText(_: ActionResult | null, form: FormData): Pr
     if (file instanceof File && file.size > 0) {
       if (file.size > 5_000_000) throw new Error("That file is over 5 MB.");
       const { extractText, getDocumentProxy } = await import("unpdf");
-      const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()));
-      const out = await extractText(pdf, { mergePages: true });
-      text = Array.isArray(out.text) ? out.text.join("\n") : out.text;
+      try {
+        const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()));
+        const out = await extractText(pdf, { mergePages: true });
+        text = Array.isArray(out.text) ? out.text.join("\n") : out.text;
+      } catch {
+        throw new Error("That file couldn't be read as a PDF. Upload a text PDF, or paste your resume text instead.");
+      }
+      if (text.trim().length < 200)
+        throw new Error("That PDF has almost no text, so it may be a scanned image. Paste your resume text instead.");
     }
     text = text.trim();
     if (text.length < 200) throw new Error("That resume text looks too short. Paste the full text or upload the PDF.");
@@ -320,10 +334,12 @@ export async function addCompany(_: ActionResult | null, form: FormData): Promis
     const profile = await getProfile(user.id);
     if (profile.extraCompanies.some((c) => c.ats === ats && c.slug === slug)) throw new Error("That board is already in your list.");
     if (profile.extraCompanies.length >= 30) throw new Error("You can add up to 30 boards.");
+    const count = await checkBoard({ name, ats, slug });
     profile.extraCompanies.push({ name, ats, slug });
+    profile.lastRun = undefined; // include it on the next visit
     await saveProfile(user.id, profile);
     revalidatePath("/profile");
-    return { ok: true, message: `${name} added. It joins your next search.` };
+    return { ok: true, message: `${name} added (${count} open job${count === 1 ? "" : "s"} listed). It joins your next search.` };
   } catch (e) {
     return fail(e);
   }

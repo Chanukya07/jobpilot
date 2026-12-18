@@ -1,12 +1,10 @@
 import type { Company, Profile } from "./types";
 
-/** Company job boards every user's search covers. Public ATS job-board APIs, meant for listing jobs. */
+/** Company job boards every user's search covers. Public ATS job-board APIs, meant for listing jobs.
+ * Each slug was checked against its live API on Dec 18, 2026. */
 export const SHARED_COMPANIES: Company[] = [
   { name: "Enterpret", ats: "greenhouse", slug: "enterpret" },
   { name: "Karya", ats: "greenhouse", slug: "karya" },
-  { name: "Postman", ats: "greenhouse", slug: "postman" },
-  { name: "PhonePe", ats: "greenhouse", slug: "phonepe" },
-  { name: "BrowserStack", ats: "greenhouse", slug: "browserstack" },
   { name: "Databricks", ats: "greenhouse", slug: "databricks" },
   { name: "Anthropic", ats: "greenhouse", slug: "anthropic" },
   { name: "Glean", ats: "greenhouse", slug: "gleanwork" },
@@ -16,16 +14,11 @@ export const SHARED_COMPANIES: Company[] = [
   { name: "Cloudflare", ats: "greenhouse", slug: "cloudflare" },
   { name: "MongoDB", ats: "greenhouse", slug: "mongodb" },
   { name: "Druva", ats: "greenhouse", slug: "druva" },
-  { name: "Innovaccer", ats: "greenhouse", slug: "innovaccer" },
   { name: "Drivetrain", ats: "lever", slug: "drivetrain" },
   { name: "Meesho", ats: "lever", slug: "meesho" },
   { name: "CRED", ats: "lever", slug: "cred" },
   { name: "Zeta", ats: "lever", slug: "zeta" },
-  { name: "Mistral AI", ats: "lever", slug: "mistral" },
-  { name: "Rocketlane", ats: "lever", slug: "rocketlane" },
-  { name: "SpotDraft", ats: "lever", slug: "spotdraft" },
-  { name: "Plum", ats: "lever", slug: "plum" },
-  { name: "Juspay", ats: "lever", slug: "juspay" },
+  { name: "SpotDraft", ats: "ashby", slug: "spotdraft" },
   { name: "OpenAI", ats: "ashby", slug: "openai" },
   { name: "Cohere", ats: "ashby", slug: "cohere" },
   { name: "Sarvam AI", ats: "ashby", slug: "sarvam" },

@@ -21,6 +21,7 @@ export async function createAccount(input: { name: string; email: string; passwo
   const email = normEmail(input.email);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
   if (input.password.length < 8) throw new Error("Use a password of at least 8 characters.");
+  if (input.password.length > 200) throw new Error("Use a password of 200 characters or fewer.");
   const key = await emailKey(email);
   const existing = await readJson<{ id: string } | null>(emailPath(key), null);
   if (existing && (await getAccount(existing.id))) throw new Error("An account with that email already exists. Log in instead.");
@@ -46,6 +47,7 @@ const MAX_FAILS = 8;
 const LOCK_MS = 15 * 60 * 1000;
 
 export async function verifyLogin(emailInput: string, password: string) {
+  if (password.length > 200) throw new Error("That email and password don't match an account.");
   const bad = new Error("That email and password don't match an account.");
   const ref = await readJson<{ id: string } | null>(emailPath(await emailKey(emailInput)), null);
   const account = ref ? await getAccount(ref.id) : null;
@@ -75,8 +77,10 @@ export async function verifyLogin(emailInput: string, password: string) {
 export async function changePassword(account: Account, current: string, next: string) {
   if (!(await checkPassword(current, account.salt, account.hash))) throw new Error("Your current password is not right.");
   if (next.length < 8) throw new Error("Use a password of at least 8 characters.");
+  if (next.length > 200) throw new Error("Use a password of 200 characters or fewer.");
   const { salt, hash } = await hashPassword(next);
-  await saveAccount({ ...account, salt, hash });
+  // log out every other device: sessions made before this moment stop working
+  await saveAccount({ ...account, salt, hash, sessionsAfter: Date.now() });
 }
 
 export async function deleteAccount(account: Account) {

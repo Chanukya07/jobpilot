@@ -28,12 +28,16 @@ export async function makeSessionToken(userId: string, secret: string) {
 
 /** Returns the user id, or null. */
 export async function readSessionToken(token: string | undefined, secret: string | undefined) {
+  return (await readSession(token, secret))?.userId ?? null;
+}
+
+export async function readSession(token: string | undefined, secret: string | undefined) {
   if (!token || !secret) return null;
   const [userId, issued, sig] = token.split(".");
   if (!userId || !issued || !sig || !/^[a-z0-9]+$/.test(userId)) return null;
   const age = Date.now() - Number(issued);
   if (!Number.isFinite(age) || age < 0 || age > MAX_AGE_MS) return null;
-  return sameString(await hmac(secret, `jobpilot:${userId}:${issued}`), sig) ? userId : null;
+  return sameString(await hmac(secret, `jobpilot:${userId}:${issued}`), sig) ? { userId, issued: Number(issued) } : null;
 }
 
 export async function safeEqual(a: string, b: string) {

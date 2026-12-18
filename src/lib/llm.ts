@@ -9,7 +9,7 @@ export function llmReady() {
 
 function client() {
   if (!process.env.GROQ_API_KEY) throw new Error("The AI is not set up yet: the site owner needs to add GROQ_API_KEY.");
-  return new OpenAI({ apiKey: process.env.GROQ_API_KEY, baseURL: "https://api.groq.com/openai/v1" });
+  return new OpenAI({ apiKey: process.env.GROQ_API_KEY, baseURL: (!process.env.VERCEL && process.env.GROQ_BASE_URL) || "https://api.groq.com/openai/v1" });
 }
 
 /** Bigger model writes resumes; a fast model screens jobs, to stretch the rate limits. */
@@ -17,6 +17,7 @@ const TAILOR_MODEL = () => process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 const MATCH_MODEL = () => process.env.GROQ_MATCH_MODEL || "llama-3.1-8b-instant";
 
 async function json<T>(model: string, system: string, user: string, temperature = 0.2): Promise<T> {
+  if (!llmReady()) throw new Error("The AI is not set up yet: the site owner needs to add GROQ_API_KEY.");
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -38,7 +39,22 @@ async function json<T>(model: string, system: string, user: string, temperature 
       await new Promise((r) => setTimeout(r, (status === 429 ? 6000 : 1500) * (attempt + 1)));
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("The AI request failed.");
+  throw friendly(lastErr);
+}
+
+function friendly(e: unknown) {
+  const status = (e as { status?: number })?.status;
+  const err = new Error(
+    status === 429
+      ? "The AI is at its free usage limit right now. JobPilot will try again on the next run, or try again in a few minutes."
+      : status === 401 || status === 403
+        ? "The AI key isn't working. The site owner needs to check GROQ_API_KEY."
+        : e instanceof SyntaxError
+          ? "The AI sent back an answer JobPilot couldn't read. Try again."
+          : "The AI didn't answer just now. Try again in a minute.",
+  ) as Error & { status?: number };
+  err.status = status;
+  return err;
 }
 
 function jobBlock(job: Job, max: number) {

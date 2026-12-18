@@ -92,6 +92,17 @@ async function ashby(c: Company): Promise<RawJob[]> {
 
 const BOARD_FETCHERS = { greenhouse, lever, ashby } as const;
 
+/** Check a company board exists before a user adds it. Returns how many jobs it lists. */
+export async function checkBoard(c: Company) {
+  try {
+    return (await BOARD_FETCHERS[c.ats](c)).length;
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (/HTTP 404/.test(msg)) throw new Error(`No ${c.ats} board called "${c.slug}". Check the short name in the company's careers page address.`);
+    throw new Error(`Couldn't reach that board just now (${msg}). Try again in a minute.`);
+  }
+}
+
 /* ---------- job feeds ---------- */
 
 /** Arbeitnow: free public job board API, no key. Mostly Europe and remote roles. */

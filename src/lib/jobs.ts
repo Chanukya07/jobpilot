@@ -1,6 +1,6 @@
 import "server-only";
 import { searchFor } from "./sources";
-import { getJobs, getProfile, saveJobs, saveProfile } from "./store";
+import { getJobs, getProfile, saveJobs, saveProfile, tryLock, unlock } from "./store";
 import { llmReady, matchJob, tailorForJob } from "./llm";
 import type { Job, Profile, RunLog } from "./types";
 
@@ -126,4 +126,10 @@ export async function runForUser(userId: string, budget: Budget): Promise<RunLog
 }
 
 export const RUN_EVERY_MS = 6 * 60 * 60 * 1000;
+const RUN_LOCK_MS = 5 * 60 * 1000;
 export const isDue = (p: Profile) => !p.lastRun || Date.now() - new Date(p.lastRun.at).getTime() > RUN_EVERY_MS;
+
+/** Only one automatic run per user at a time (two open tabs, or the daily job). */
+export const runLock = (userId: string) => `locks/run-${userId}.json`;
+export const claimRun = (userId: string) => tryLock(runLock(userId), RUN_LOCK_MS);
+export const releaseRun = (userId: string) => unlock(runLock(userId));

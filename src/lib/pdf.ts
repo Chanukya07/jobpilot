@@ -50,7 +50,19 @@ export async function resumePdf(r: TailoredResume) {
   function wrap(text: string, font: PDFFont, size: number, width: number) {
     const out: string[] = [];
     let line = "";
-    for (const word of clean(text).split(" ")) {
+    const words: string[] = [];
+    for (const w of clean(text).split(" ")) {
+      // split anything wider than the line (long links, run-on strings) into pieces
+      let rest = w;
+      while (rest && font.widthOfTextAtSize(rest, size) > width) {
+        let n = rest.length - 1;
+        while (n > 1 && font.widthOfTextAtSize(rest.slice(0, n), size) > width) n--;
+        words.push(rest.slice(0, n));
+        rest = rest.slice(n);
+      }
+      if (rest) words.push(rest);
+    }
+    for (const word of words) {
       const next = line ? `${line} ${word}` : word;
       if (font.widthOfTextAtSize(next, size) <= width || !line) line = next;
       else {
